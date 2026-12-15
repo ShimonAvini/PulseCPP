@@ -1,0 +1,34 @@
+﻿name: C++20 CI Build & Tests
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Setup vcpkg cache
+      uses: actions/cache@v4
+      with:
+        path: C:/vcpkg/installed
+        key: vcpkg-${{ hashFiles('vcpkg.json') }}
+
+    - name: Configure CMake
+      shell: pwsh
+      run: |
+        cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_installation_root/scripts/buildsystems/vcpkg.cmake" -DCMAKE_BUILD_TYPE=Release
+
+    - name: Build Server and Tests
+      shell: pwsh
+      run: cmake --build build --config Release
+
+    - name: Run Unit Tests (GoogleTest)
+      shell: pwsh
+      run: ctest --test-dir build --output-on-failure -C Release
