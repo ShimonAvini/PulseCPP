@@ -40,3 +40,6 @@ target_link_libraries(pulse_tests PRIVATE
     GTest::gtest_main 
     nlohmann_json::nlohmann_json
 )
+
+include(GoogleTest)
+gtest_discover_tests(pulse_tests)
