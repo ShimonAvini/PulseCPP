@@ -1,0 +1,26 @@
+﻿# Visual Studio & CMake internal folders
+.vs/
+out/
+build/
+build_*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+
+# vcpkg local build artifacts
+vcpkg_installed/
+
+# Compiled Binaries & Debug Symbols
+*.exe
+*.dll
+*.lib
+*.obj
+*.pdb
+*.ilk
+*.exp
+
+# SQLite local database files (don't push local test data)
+*.db
+*.db-shm
+*.db-wal

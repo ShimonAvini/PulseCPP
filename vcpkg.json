@@ -1,0 +1,11 @@
+﻿{
+  "name": "pulsecpp",
+  "version-string": "1.0.0",
+  "dependencies": [
+    "crow",
+    "nlohmann-json",
+    "sqlite3",
+    "gtest",
+    "cpr"
+  ]
+}
