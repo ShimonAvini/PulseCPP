@@ -22,11 +22,18 @@ find_package(GTest CONFIG REQUIRED)
 
 include_directories(${CMAKE_SOURCE_DIR}/include)
 
+add_library(pulse_core STATIC
+    src/ThreadPool.cpp
+)
+target_link_libraries(pulse_core PUBLIC
+    nlohmann_json::nlohmann_json
+    unofficial::sqlite3::sqlite3
+)
+
 add_executable(pulse_server src/main.cpp)
 target_link_libraries(pulse_server PRIVATE 
+    pulse_core
     Crow::Crow 
-    nlohmann_json::nlohmann_json 
-    unofficial::sqlite3::sqlite3
 )
 
 if(WIN32)
@@ -36,9 +43,9 @@ endif()
 enable_testing()
 add_executable(pulse_tests tests/test_main.cpp)
 target_link_libraries(pulse_tests PRIVATE 
+    pulse_core
     GTest::gtest 
     GTest::gtest_main 
-    nlohmann_json::nlohmann_json
 )
 
 include(GoogleTest)

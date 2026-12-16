@@ -5,6 +5,8 @@
 #include <atomic>
 #include "models/TelemetryData.hpp"
 #include "core/ThreadSafeQueue.hpp"
+#include "core/ThreadPool.hpp"
+#include "core/RingBuffer.hpp"
 
 using namespace pulse::models;
 using namespace pulse::core;
@@ -183,4 +185,96 @@ TEST(ThreadSafeQueueTest, MultiProducerMultiConsumerStress) {
         sum_consumed.load(),
         num_producers * expected_sum_per_producer
     );
+}
+
+
+// ==========================================
+// Test 3: ThreadPool Execution and Exception Safety
+// ==========================================
+
+TEST(ThreadPoolTest, ExecutesTasksAndSurvivesExceptions) {
+
+    // Create a thread pool with 4 worker threads.
+    ThreadPool pool(4);
+
+    // Atomic counter used to track the number of successfully completed tasks.
+    std::atomic<int> completed_tasks{ 0 };
+
+    // Submit a task that intentionally throws an exception.
+    // The thread pool should catch the exception and continue working
+    // without terminating the worker thread or the application.
+    pool.enqueue([]() {
+        throw std::runtime_error("Simulated task failure");
+        });
+
+    // Submit 500 regular tasks to the thread pool.
+    // Each task increments the shared atomic counter when executed.
+    for (int i = 0; i < 500; ++i) {
+
+        pool.enqueue([&completed_tasks]() {
+
+            // Atomically increment the completed task counter.
+            // memory_order_relaxed is sufficient because the counter
+            // is only used for counting and does not synchronize other data.
+            completed_tasks.fetch_add(
+                1,
+                std::memory_order_relaxed
+            );
+            });
+    }
+
+    // Shut down the thread pool.
+    // Wait until all accepted tasks have finished execution.
+    pool.shutdown();
+
+    // Verify that all 500 regular tasks were successfully executed.
+    // The task that throws an exception is not counted.
+    EXPECT_EQ(completed_tasks.load(), 500);
+}
+
+
+// ==========================================
+// Test 4: RingBuffer Overwrite and Statistics
+// ==========================================
+
+TEST(RingBufferTest, OverwritesOldestAndComputesStats) {
+
+    // Create a RingBuffer with a maximum capacity of 5 elements.
+    RingBuffer<double, 5> buffer;
+
+    // Insert 7 values into the buffer.
+    // Since the capacity is only 5, the two oldest values
+    // (100.0 and 200.0) should be overwritten.
+    buffer.push(100.0);
+    buffer.push(200.0);
+    buffer.push(10.0);
+    buffer.push(20.0);
+    buffer.push(30.0);
+    buffer.push(40.0);
+    buffer.push(50.0);
+
+    // Verify that the buffer never exceeds its maximum capacity.
+    EXPECT_EQ(buffer.size(), 5);
+
+    // Calculate statistical values using an extractor function.
+    // In this case, the stored values are already doubles,
+    // so the extractor simply returns the original value.
+    auto stats = buffer.compute_stats(
+        [](const double& val) {
+            return val;
+        }
+    );
+
+    // Verify that exactly 5 samples were used in the calculation.
+    EXPECT_EQ(stats.sample_count, 5);
+
+    // Verify that the minimum value is correct.
+    EXPECT_DOUBLE_EQ(stats.min_val, 10.0);
+
+    // Verify that the maximum value is correct.
+    EXPECT_DOUBLE_EQ(stats.max_val, 50.0);
+
+    // Verify that the average is calculated correctly.
+    // Expected calculation: (10 + 20 + 30 + 40 + 50) / 5 = 30.
+    EXPECT_DOUBLE_EQ(stats.avg_val, 30.0);
 }
