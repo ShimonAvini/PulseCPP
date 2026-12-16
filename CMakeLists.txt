@@ -24,7 +24,10 @@ include_directories(${CMAKE_SOURCE_DIR}/include)
 
 add_library(pulse_core STATIC
     src/ThreadPool.cpp
+    src/DatabaseManager.cpp
+    src/BatchWriter.cpp
 )
+
 target_link_libraries(pulse_core PUBLIC
     nlohmann_json::nlohmann_json
     unofficial::sqlite3::sqlite3

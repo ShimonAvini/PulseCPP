@@ -7,6 +7,8 @@
 #include "core/ThreadSafeQueue.hpp"
 #include "core/ThreadPool.hpp"
 #include "core/RingBuffer.hpp"
+#include "storage/DatabaseManager.hpp"
+#include "storage/BatchWriter.hpp"
 
 using namespace pulse::models;
 using namespace pulse::core;
@@ -277,4 +279,95 @@ TEST(RingBufferTest, OverwritesOldestAndComputesStats) {
     // Verify that the average is calculated correctly.
     // Expected calculation: (10 + 20 + 30 + 40 + 50) / 5 = 30.
     EXPECT_DOUBLE_EQ(stats.avg_val, 30.0);
+}
+
+
+// ==========================================
+// Test 5: SQLite DatabaseManager and BatchWriter
+// Verifies that all queued records are saved during graceful shutdown.
+// ==========================================
+
+TEST(StorageTest, AsyncBatchWriterFlushesAllRecordsOnStop) {
+
+    // Use the storage namespace for DatabaseManager and BatchWriter.
+    using namespace pulse::storage;
+
+    // Create an SQLite database in RAM.
+    // Using ":memory:" makes the test fast and avoids creating
+    // a physical database file on disk.
+    DatabaseManager db(":memory:");
+
+    {
+        // Create a BatchWriter connected to the database.
+        // Each batch contains up to 100 records.
+        // If the batch is not full, it can be flushed after 50 milliseconds.
+        BatchWriter writer(
+            db,
+            100,
+            std::chrono::milliseconds(50)
+        );
+
+        // Submit 350 telemetry records to the background writer.
+        // The records will be collected and written asynchronously.
+        for (int i = 1; i <= 350; ++i) {
+
+            // Create a new telemetry payload.
+            TelemetryPayload p;
+
+            // Assign the sensor device identifier.
+            p.device_id = "sensor_alpha";
+
+            // Assign a unique timestamp to each record.
+            p.timestamp = 1700000000 + i;
+
+            // Populate the sensor measurements:
+            // Temperature = 24.5
+            // Humidity = 55.0
+            // Pressure = 1012.0
+            p.metrics = { 24.5, 55.0, 1012.0 };
+
+            // Move the telemetry record into the BatchWriter queue.
+            // Verify that the record was successfully accepted.
+            EXPECT_TRUE(writer.enqueue(std::move(p)));
+        }
+
+        // Request a graceful shutdown.
+        // The BatchWriter must process all remaining queued records
+        // and flush them to SQLite before the worker thread exits.
+        writer.stop();
+
+    } // BatchWriter is destroyed here.
+      // Its destructor calls stop() again, which should be safe.
+
+
+    // Verify that all 350 telemetry records were saved in SQLite.
+    EXPECT_EQ(
+        db.get_total_records_count(),
+        350
+    );
+
+
+    // Retrieve the history of sensor_alpha within the specified time range.
+    // The query should return records with timestamps from
+    // 1700000001 through 1700000010.
+    auto history = db.get_history(
+        "sensor_alpha",
+        1700000001,
+        1700000010
+    );
+
+    // Verify that exactly 10 records were retrieved.
+    EXPECT_EQ(history.size(), 10);
+
+    // Verify that the first record has the expected timestamp.
+    EXPECT_EQ(
+        history.front().timestamp,
+        1700000001
+    );
+
+    // Verify that the last record has the expected timestamp.
+    EXPECT_EQ(
+        history.back().timestamp,
+        1700000010
+    );
 }
